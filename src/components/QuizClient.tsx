@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import type { MCQQuestion } from "@/data/types";
 import ProgressRing from "@/components/ProgressRing";
-import { recordAttempt } from "@/lib/storage";
+import { recordAttempt, saveInProgressSession, clearInProgressSession } from "@/lib/storage";
+import type { InProgressSession } from "@/lib/storage";
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -56,20 +57,49 @@ interface Props {
   count: number;
   timed: boolean;
   secondsPerQuestion?: number;
+  initialState?: InProgressSession;
 }
 
-export default function QuizClient({ moduleId, moduleTitle, allQuestions, count, timed, secondsPerQuestion = 30 }: Props) {
-  const questions = useMemo(
-    () => shuffle(allQuestions).slice(0, count).map(shuffleOptions),
-    [allQuestions, count]
-  );
-  const [idx, setIdx] = useState(0);
+function applyOptionOrder(q: MCQQuestion, order: number[]): MCQQuestion {
+  const correctText = q.options[q.answerIndex];
+  const finalOptions = order.map((i) => q.options[i]);
+  return { ...q, options: finalOptions, answerIndex: finalOptions.indexOf(correctText) };
+}
+
+export default function QuizClient({ moduleId, moduleTitle, allQuestions, count, timed, secondsPerQuestion = 30, initialState }: Props) {
+  const questions = useMemo(() => {
+    if (initialState) {
+      const byId = new Map(allQuestions.map((q) => [q.id, q]));
+      return initialState.questionIds
+        .map((id) => byId.get(id))
+        .filter((q): q is MCQQuestion => !!q)
+        .map((q) => {
+          const order = initialState.optionOrders[q.id];
+          return order ? applyOptionOrder(q, order) : q;
+        });
+    }
+    const base = count >= allQuestions.length ? allQuestions : shuffle(allQuestions).slice(0, count);
+    return shuffle(base).map(shuffleOptions);
+  }, [allQuestions, count, initialState]);
+
+  const optionOrders = useMemo(() => {
+    const map: Record<string, number[]> = {};
+    questions.forEach((q) => {
+      const original = allQuestions.find((o) => o.id === q.id);
+      if (!original) return;
+      map[q.id] = q.options.map((opt) => original.options.indexOf(opt));
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions]);
+
+  const [idx, setIdx] = useState(initialState?.idx ?? 0);
   const [selected, setSelected] = useState<number | null>(null);
   const [locked, setLocked] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, { chosen: number | null; correct: boolean }>>({});
+  const [answers, setAnswers] = useState<Record<string, { chosen: number | null; correct: boolean }>>(initialState?.answers ?? {});
   const [phase, setPhase] = useState<Phase>("active");
   const [timeLeft, setTimeLeft] = useState(secondsPerQuestion);
-  const [startedAt] = useState(() => Date.now());
+  const [startedAt] = useState(() => initialState?.startedAt ?? Date.now());
   const [savedOnce, setSavedOnce] = useState(false);
   const [finalDurationSec, setFinalDurationSec] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -77,6 +107,24 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
   const q = questions[idx];
   const total = questions.length;
   const correctCount = Object.values(answers).filter((a) => a.correct).length;
+
+  // persist progress after each answer/advance so the session can be resumed later
+  useEffect(() => {
+    if (phase !== "active" || total === 0) return;
+    const session: InProgressSession = {
+      moduleId,
+      moduleTitle,
+      questionIds: questions.map((qq) => qq.id),
+      optionOrders,
+      idx,
+      answers,
+      timed,
+      secondsPerQuestion,
+      startedAt,
+      updatedAt: new Date().toISOString(),
+    };
+    saveInProgressSession(moduleId, session);
+  }, [phase, total, moduleId, moduleTitle, questions, optionOrders, idx, answers, timed, secondsPerQuestion, startedAt]);
 
   const goNext = useCallback(() => {
     if (idx + 1 >= total) {
@@ -155,6 +203,7 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
         durationSec: finalDurationSec,
         wrongIds,
       });
+      clearInProgressSession(moduleId);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time attempt persistence when entering results phase
       setSavedOnce(true);
     }
@@ -185,7 +234,7 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
                 <ArrowLeft size={14} /> Module
               </Link>
               <Link
-                href={`/quiz/${moduleId}?count=${total}&timed=${timed ? 1 : 0}&spq=${secondsPerQuestion}&r=${startedAt}`}
+                href={`/quiz/${moduleId}?count=${total >= allQuestions.length ? "all" : total}&timed=${timed ? 1 : 0}&spq=${secondsPerQuestion}&r=${startedAt}`}
                 className="rounded-lg border border-border-subtle bg-surface-2 text-sm px-4 py-2 hover:border-teal/60 transition inline-flex items-center gap-1.5"
               >
                 <RotateCcw size={14} /> Retake exam

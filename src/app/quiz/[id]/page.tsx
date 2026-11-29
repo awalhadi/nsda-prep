@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import TopNav from "@/components/TopNav";
-import QuizClient from "@/components/QuizClient";
+import QuizResumeGate from "@/components/QuizResumeGate";
 import { getModuleMeta, getModuleQuestions } from "@/data/loader";
 import type { MCQQuestion } from "@/data/types";
 
@@ -17,14 +17,18 @@ export default async function QuizPage({
   if (!mod || mod.kind !== "mcq") return notFound();
 
   const questions = getModuleQuestions(id) as MCQQuestion[];
-  const count = Math.min(parseInt(sp.count ?? "15", 10) || 15, questions.length);
+  const rawCount = sp.count ?? "15";
+  const count =
+    rawCount === "all"
+      ? questions.length
+      : Math.min(parseInt(rawCount, 10) || 15, questions.length);
   const timed = sp.timed !== "0";
   const secondsPerQuestion = parseInt(sp.spq ?? "30", 10) || 30;
 
   return (
     <>
       <TopNav />
-      <QuizClient
+      <QuizResumeGate
         key={sp.r ?? "0"}
         moduleId={mod.id}
         moduleTitle={mod.title}

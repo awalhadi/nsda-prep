@@ -7,13 +7,14 @@ import ModuleCard from "@/components/ModuleCard";
 import ProgressRing from "@/components/ProgressRing";
 import InstallApp from "@/components/app/InstallApp";
 import { MODULES } from "@/data/loader";
-import { overallStats, moduleStats } from "@/lib/storage";
+import { overallStats, moduleStats, getInProgressSummary } from "@/lib/storage";
 
 export default function DashboardClient() {
   const [stats, setStats] = useState<ReturnType<typeof overallStats> | null>(null);
   const [accuracy, setAccuracy] = useState<Record<string, number | null>>({});
+  const [inProgress, setInProgress] = useState<Record<string, ReturnType<typeof getInProgressSummary>>>({});
   useEffect(() => {
-    const load = () => { setStats(overallStats()); setAccuracy(Object.fromEntries(MODULES.map((m) => [m.id, moduleStats(m.id).accuracy]))); };
+    const load = () => { setStats(overallStats()); setAccuracy(Object.fromEntries(MODULES.map((m) => [m.id, moduleStats(m.id).accuracy]))); setInProgress(Object.fromEntries(MODULES.map((m) => [m.id, getInProgressSummary(m.id)]))); };
     load(); window.addEventListener("storage", load);
     return () => window.removeEventListener("storage", load);
   }, []);
@@ -27,9 +28,9 @@ export default function DashboardClient() {
       <section className="study-panel flex flex-col justify-between border-brand/25 bg-brand-soft"><div><p lang="bn" className="flex items-center gap-2 text-sm font-bold text-brand-ink"><Target size={18} /> এখন একটি কাজেই মন দিন</p><h2 lang="bn" className="mt-4 text-2xl font-extrabold">{weak.length ? "দুর্বল জায়গা থেকেই শুরু।" : "একটি ছোট practice session।"}</h2><p lang="bn" className="mt-2 text-sm text-ink-2">{weak[0] ? `${weak[0].title} আবার অনুশীলন করুন।` : "একটি বিষয় বেছে ১০টি প্রশ্ন দিন। শেষে ভুলগুলো বুঝে নিন।"}</p></div><Link href={weak[0] ? `/module/${weak[0].id}` : "/modules"} className="study-primary mt-6"><span lang="bn">অনুশীলন শুরু করি</span><ArrowRight size={18} /></Link></section>
     </div>
     <Link href="/cbta" className="study-panel flex items-center gap-4 hover:border-brand"><span className="brand-mark"><GraduationCap size={24} /></span><span className="flex-1"><strong className="block">CBT&amp;A Methodology · Level 4</strong><span lang="bn" className="mt-1 block text-sm text-ink-2">CBLM, বাংলা ব্যাখ্যা, প্রশ্নভান্ডার ও ব্যক্তিগত study plan।</span></span><ArrowRight size={19} className="shrink-0 text-brand" /></Link>
-    {weak.length > 0 && <section><div className="mb-4"><p className="study-eyebrow">FOCUS FIRST</p><h2 lang="bn" className="mt-1 text-xl font-bold">আরেকবার পড়লে ভালো হবে</h2><p lang="bn" className="text-sm text-ink-2">আপনার সঠিক উত্তরের হার ৬০%-এর নিচে থাকা বিষয়গুলো।</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{weak.slice(0, 3).map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id]} />)}</div></section>}
-    <section><div className="mb-4 flex items-center justify-between"><h2 lang="bn" className="flex items-center gap-2 text-xl font-bold"><ClipboardCheck size={20} className="text-brand" /> প্রশ্ন অনুশীলন</h2><Link href="/modules" lang="bn" className="text-sm font-semibold text-brand">সব দেখুন →</Link></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{mcq.map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id] ?? null} />)}</div></section>
-    <section><h2 lang="bn" className="mb-4 flex items-center gap-2 text-xl font-bold"><BookOpen size={20} className="text-brand" /> না দেখে মনে করার কার্ড</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{flash.map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id] ?? null} />)}</div></section>
+    {weak.length > 0 && <section><div className="mb-4"><p className="study-eyebrow">FOCUS FIRST</p><h2 lang="bn" className="mt-1 text-xl font-bold">আরেকবার পড়লে ভালো হবে</h2><p lang="bn" className="text-sm text-ink-2">আপনার সঠিক উত্তরের হার ৬০%-এর নিচে থাকা বিষয়গুলো।</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{weak.slice(0, 3).map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id]} inProgress={inProgress[m.id]} />)}</div></section>}
+    <section><div className="mb-4 flex items-center justify-between"><h2 lang="bn" className="flex items-center gap-2 text-xl font-bold"><ClipboardCheck size={20} className="text-brand" /> প্রশ্ন অনুশীলন</h2><Link href="/modules" lang="bn" className="text-sm font-semibold text-brand">সব দেখুন →</Link></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{mcq.map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id] ?? null} inProgress={inProgress[m.id]} />)}</div></section>
+    <section><h2 lang="bn" className="mb-4 flex items-center gap-2 text-xl font-bold"><BookOpen size={20} className="text-brand" /> না দেখে মনে করার কার্ড</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{flash.map((m) => <ModuleCard key={m.id} mod={m} accuracy={accuracy[m.id] ?? null} inProgress={inProgress[m.id]} />)}</div></section>
     <section className="study-panel flex flex-wrap items-center justify-between gap-4"><div><h2 lang="bn" className="font-bold">প্রস্তুতির সঙ্গী, আপনার ফোনে।</h2><p lang="bn" className="mt-1 text-sm text-ink-2">অ্যাপ ইনস্টল করে home screen থেকে পড়ায় ফিরুন।</p></div><InstallApp /></section>
   </main>;
 }

@@ -4,18 +4,22 @@ import { useEffect, useState } from "react";
 import TopNav from "@/components/TopNav";
 import ModuleCard from "@/components/ModuleCard";
 import { MODULES } from "@/data/loader";
-import { moduleStats } from "@/lib/storage";
+import { moduleStats, getInProgressSummary } from "@/lib/storage";
 
 export default function ModulesPage() {
   const [modAcc, setModAcc] = useState<Record<string, number | null>>({});
+  const [modInProgress, setModInProgress] = useState<Record<string, ReturnType<typeof getInProgressSummary>>>({});
 
   useEffect(() => {
     const acc: Record<string, number | null> = {};
+    const inProgress: Record<string, ReturnType<typeof getInProgressSummary>> = {};
     MODULES.forEach((m) => {
       acc[m.id] = moduleStats(m.id).accuracy;
+      inProgress[m.id] = getInProgressSummary(m.id);
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time localStorage hydration on mount
     setModAcc(acc);
+    setModInProgress(inProgress);
   }, []);
 
   const mcq = MODULES.filter((m) => m.kind === "mcq");
@@ -36,7 +40,7 @@ export default function ModulesPage() {
           <h2 className="font-display font-semibold text-lg mb-3">MCQ practice sets</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {mcq.map((m) => (
-              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id] ?? null} />
+              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id] ?? null} inProgress={modInProgress[m.id]} />
             ))}
           </div>
         </section>
@@ -44,7 +48,7 @@ export default function ModulesPage() {
           <h2 className="font-display font-semibold text-lg mb-3">Flashcard decks</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {flash.map((m) => (
-              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id] ?? null} />
+              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id] ?? null} inProgress={modInProgress[m.id]} />
             ))}
           </div>
         </section>
