@@ -5,6 +5,7 @@ import Link from "next/link";
 import TopNav from "@/components/TopNav";
 import ProgressRing from "@/components/ProgressRing";
 import { getModuleMeta } from "@/data/loader";
+import { getCblm, CBLM_SOURCE_URL } from "@/data/cblm";
 import { moduleStats, getSettings } from "@/lib/storage";
 import { Play, Layers, Clock, ArrowLeft, TrendingUp, History, Timer as TimerIcon } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -33,6 +34,7 @@ export default function ModuleDetailPage({
   if (!mod) return notFound();
 
   const isFlash = mod.kind === "flashcards";
+  const cblm = getCblm(mod.cblm);
   const maxCount = mod.count;
   const presetCounts = [10, 15, 25, maxCount].filter((v, i, arr) => v <= maxCount && arr.indexOf(v) === i);
 
@@ -48,6 +50,15 @@ export default function ModuleDetailPage({
           <div>
             <p className="font-mono-tag text-xs text-teal mb-1">module // {mod.id}</p>
             <h1 className="font-display font-bold text-2xl">{mod.title}</h1>
+            {cblm && (
+              <p className="text-sm mt-1">
+                CBLM {cblm.no} — {cblm.title}{" "}
+                <span className="font-mono-tag text-[11px] text-text-faint" title="Unit code from the course accreditation document (unofficial copy)">
+                  ({cblm.code})
+                </span>
+              </p>
+            )}
+            {mod.description && <p className="text-xs text-text-muted mt-1 max-w-xl">Covers: {mod.description}</p>}
             <p className="text-text-muted text-sm mt-1 flex items-center gap-3">
               <span className="flex items-center gap-1"><Layers size={13} /> {mod.count} {isFlash ? "cards" : "questions"}</span>
               {stats && stats.attemptCount > 0 && (
@@ -127,7 +138,7 @@ export default function ModuleDetailPage({
               </div>
             )}
             <Link
-              href={`/quiz/${mod.id}?count=${count}&timed=${timed ? 1 : 0}&spq=${secondsPerQ}`}
+              href={`/quiz/${mod.id}?count=${count === maxCount ? "all" : count}&timed=${timed ? 1 : 0}&spq=${secondsPerQ}`}
               className="inline-flex items-center gap-2 rounded-lg bg-teal text-[#052924] font-semibold text-sm px-5 py-2.5 hover:brightness-110 transition"
             >
               <Play size={14} fill="currentColor" /> Start quiz
@@ -148,6 +159,14 @@ export default function ModuleDetailPage({
               <Play size={14} fill="currentColor" /> Start flashcards
             </Link>
           </div>
+        )}
+
+        {cblm && (
+          <p className="text-[11px] text-text-faint font-mono-tag">
+            CBLM titles from the{" "}
+            <a href={CBLM_SOURCE_URL} target="_blank" rel="noreferrer" className="text-teal hover:underline">NSDA CBT&amp;A Level-4 CBLM list</a>.
+            Each question shows the paper(s) and question number it came from.
+          </p>
         )}
 
         {stats && stats.attempts.length > 0 && (

@@ -6,6 +6,7 @@ import TopNav from "@/components/TopNav";
 import { AlertTriangle, ArrowRight, Sparkles } from "lucide-react";
 import { loadStore, type MistakeEntry } from "@/lib/storage";
 import { getAllMcqQuestions, getModuleMeta } from "@/data/loader";
+import { ScenarioBox, SourceLine } from "@/components/QuestionParts";
 
 export default function ReviewPage() {
   const [mistakes, setMistakes] = useState<MistakeEntry[]>([]);
@@ -65,6 +66,7 @@ export default function ReviewPage() {
                 <div className="space-y-3">
                   {group.map(({ mistake, q }) => (
                     <div key={mistake.questionId} className="rounded-xl border border-border-subtle bg-surface-2 p-3">
+                      <ScenarioBox scenario={q!.scenario} compact />
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-sm">{q!.question}</p>
                         <span className="shrink-0 flex items-center gap-1 text-[10px] font-mono-tag text-rose">
@@ -74,6 +76,7 @@ export default function ReviewPage() {
                       <p className="text-xs text-teal mt-2 font-mono-tag">
                         correct: {q!.options[q!.answerIndex]}
                       </p>
+                      <SourceLine cblm={q!.cblm} refs={q!.refs} />
                     </div>
                   ))}
                 </div>

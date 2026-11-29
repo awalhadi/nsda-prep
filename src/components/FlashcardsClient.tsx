@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import type { CardQuestion } from "@/data/types";
 import { getFlashProgress, saveFlashProgress } from "@/lib/storage";
+import { QuestionTag, ScenarioBox, SourceLine, AnswerPoints } from "@/components/QuestionParts";
 
 function shuffleArr<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -150,27 +151,34 @@ export default function FlashcardsClient({
         <div className="h-full bg-teal transition-all duration-300" style={{ width: `${progressPct}%` }} />
       </div>
 
-      <button
+      <div
+        role="button"
+        tabIndex={0}
         onClick={flip}
-        className="w-full text-left rounded-2xl border border-border-subtle bg-surface p-6 sm:p-8 min-h-[240px] flex flex-col justify-center relative group"
+        className="w-full text-left rounded-2xl border border-border-subtle bg-surface p-6 sm:p-8 min-h-[240px] flex flex-col justify-center relative group cursor-pointer select-text"
         style={{ perspective: "1000px" }}
       >
         <span className="absolute top-4 right-4 text-text-faint group-hover:text-teal transition-colors">
           <RotateCw size={16} />
         </span>
-        <p className="font-mono-tag text-[11px] text-text-faint mb-3">{card.topic} · {card.source}</p>
+        <div><QuestionTag cblm={card.cblm} topic={card.topic} source={card.source} /></div>
         {!flipped ? (
-          <p className="font-display font-semibold text-lg sm:text-xl leading-snug">{card.question}</p>
+          <div>
+            <ScenarioBox scenario={card.scenario} />
+            <p className="font-display font-semibold text-lg sm:text-xl leading-snug">{card.question}</p>
+          </div>
         ) : (
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-teal mb-2 font-mono-tag">Answer</p>
-            <p className="text-[15px] leading-relaxed whitespace-pre-line">{card.answer}</p>
+            <p className="text-sm text-text-muted mb-3 leading-snug">{card.question}</p>
+            <p className="text-[11px] uppercase tracking-wider text-teal mb-2 font-mono-tag">Model answer</p>
+            <AnswerPoints answer={card.answer} answerNote={card.answerNote} answerPoints={card.answerPoints} ordered={card.ordered} />
+            <SourceLine cblm={card.cblm} refs={card.refs} />
           </div>
         )}
         <span className="text-[11px] text-text-faint mt-4 font-mono-tag">
           {flipped ? "tap to flip back" : "tap or press space to reveal"}
         </span>
-      </button>
+      </div>
 
       {flipped && (
         <div className="mt-5 grid grid-cols-2 gap-3">

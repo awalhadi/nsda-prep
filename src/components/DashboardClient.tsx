@@ -5,23 +5,28 @@ import Link from "next/link";
 import { Flame, Zap, Target, AlertTriangle, ArrowRight, Play } from "lucide-react";
 import ProgressRing from "@/components/ProgressRing";
 import ModuleCard from "@/components/ModuleCard";
+import CblmSection from "@/components/CblmSection";
 import { MODULES } from "@/data/loader";
-import { overallStats, moduleStats, level } from "@/lib/storage";
+import { overallStats, moduleStats, level, getInProgressSummary } from "@/lib/storage";
 
 export default function DashboardClient() {
   const [ready, setReady] = useState(false);
   const [stats, setStats] = useState<ReturnType<typeof overallStats> | null>(null);
   const [modAcc, setModAcc] = useState<Record<string, number | null>>({});
+  const [modInProgress, setModInProgress] = useState<Record<string, ReturnType<typeof getInProgressSummary>>>({});
 
   useEffect(() => {
     const s = overallStats();
     const acc: Record<string, number | null> = {};
+    const inProgress: Record<string, ReturnType<typeof getInProgressSummary>> = {};
     MODULES.forEach((m) => {
       acc[m.id] = moduleStats(m.id).accuracy;
+      inProgress[m.id] = getInProgressSummary(m.id);
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time localStorage hydration on mount
     setStats(s);
     setModAcc(acc);
+    setModInProgress(inProgress);
     setReady(true);
   }, []);
 
@@ -38,8 +43,9 @@ export default function DashboardClient() {
     .sort((a, b) => (modAcc[a.id] as number) - (modAcc[b.id] as number))
     .slice(0, 3);
 
-  const mcqModules = MODULES.filter((m) => m.kind === "mcq");
-  const flashModules = MODULES.filter((m) => m.kind === "flashcards");
+  const webModules = MODULES.filter((m) => m.group !== "cbta");
+  const mcqModules = webModules.filter((m) => m.kind === "mcq");
+  const flashModules = webModules.filter((m) => m.kind === "flashcards");
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 space-y-8">
@@ -51,7 +57,7 @@ export default function DashboardClient() {
           <div className="max-w-xl">
             <p className="font-mono-tag text-xs text-teal mb-2">$ status --check readiness</p>
             <h1 className="font-display font-bold text-2xl sm:text-3xl leading-tight">
-              Your NSDA Web Design L-3 readiness
+              Your NSDA exam readiness
             </h1>
             <p className="text-text-muted text-sm mt-2">
               {stats.attemptCount === 0
@@ -90,28 +96,31 @@ export default function DashboardClient() {
           <SectionHeading title="Focus here next" subtitle="Modules under 60% accuracy" />
           <div className="grid sm:grid-cols-3 gap-3">
             {weakModules.map((m) => (
-              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} />
+              <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} inProgress={modInProgress[m.id]} />
             ))}
           </div>
         </section>
       )}
 
+      {/* CBT&A by CBLM */}
+      <CblmSection accuracy={modAcc} inProgress={modInProgress} />
+
       {/* MCQ modules */}
       <section>
-        <SectionHeading title="Practice sets" subtitle="Timed multiple-choice drills, instant feedback" />
+        <SectionHeading title="Web Design practice sets" subtitle="Timed multiple-choice drills, instant feedback" />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {mcqModules.map((m) => (
-            <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} />
+            <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} inProgress={modInProgress[m.id]} />
           ))}
         </div>
       </section>
 
       {/* Flashcards */}
       <section>
-        <SectionHeading title="Flashcards" subtitle="Short-answer recall — flip, self-rate, repeat" />
+        <SectionHeading title="Web Design flashcards" subtitle="Short-answer recall — flip, self-rate, repeat" />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {flashModules.map((m) => (
-            <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} />
+            <ModuleCard key={m.id} mod={m} accuracy={modAcc[m.id]} inProgress={modInProgress[m.id]} />
           ))}
         </div>
       </section>

@@ -33,6 +33,19 @@ export interface UserSettings {
   defaultCount: number;
 }
 
+export interface InProgressSession {
+  moduleId: string;
+  moduleTitle: string;
+  questionIds: string[]; // exact order captured at quiz start
+  optionOrders: Record<string, number[]>; // per-question shuffled option index order
+  idx: number;
+  answers: Record<string, { chosen: number | null; correct: boolean }>;
+  timed: boolean;
+  secondsPerQuestion: number;
+  startedAt: number; // epoch ms
+  updatedAt: string; // ISO
+}
+
 export const DEFAULT_SETTINGS: UserSettings = {
   defaultTimed: true,
   secondsPerQuestion: 30,
@@ -43,6 +56,7 @@ export interface StoreShape {
   attempts: AttemptRecord[];
   mistakes: Record<string, MistakeEntry>;
   flash: Record<string, FlashProgress>; // per moduleId
+  inProgress: Record<string, InProgressSession>; // per moduleId
   streak: { lastDate: string | null; current: number; longest: number };
   xp: number;
   settings: UserSettings;
@@ -55,6 +69,7 @@ function emptyStore(): StoreShape {
     attempts: [],
     mistakes: {},
     flash: {},
+    inProgress: {},
     streak: { lastDate: null, current: 0, longest: 0 },
     xp: 0,
     settings: { ...DEFAULT_SETTINGS },
@@ -151,6 +166,32 @@ export function saveFlashProgress(moduleId: string, progress: FlashProgress) {
   const store = loadStore();
   store.flash = { ...store.flash, [moduleId]: progress };
   saveStore(store);
+}
+
+export function getInProgressSession(moduleId: string): InProgressSession | null {
+  return loadStore().inProgress[moduleId] ?? null;
+}
+
+export function getInProgressSummary(moduleId: string): { answeredCount: number; totalCount: number } | null {
+  const s = getInProgressSession(moduleId);
+  if (!s) return null;
+  return { answeredCount: Object.keys(s.answers).length, totalCount: s.questionIds.length };
+}
+
+export function saveInProgressSession(moduleId: string, session: InProgressSession) {
+  const store = loadStore();
+  store.inProgress = { ...store.inProgress, [moduleId]: session };
+  saveStore(store);
+}
+
+export function clearInProgressSession(moduleId: string) {
+  const store = loadStore();
+  if (store.inProgress[moduleId]) {
+    const next = { ...store.inProgress };
+    delete next[moduleId];
+    store.inProgress = next;
+    saveStore(store);
+  }
 }
 
 export function moduleStats(moduleId: string) {

@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import {
   Check, X, ArrowRight, Flag, ArrowLeft, RotateCcw,
-  Trophy, Target, Timer as TimerIcon,
+  Trophy, Target, Timer as TimerIcon, Lightbulb,
 } from "lucide-react";
 import type { MCQQuestion } from "@/data/types";
 import ProgressRing from "@/components/ProgressRing";
-import { recordAttempt } from "@/lib/storage";
+import { QuestionTag, ScenarioBox, SourceLine } from "@/components/QuestionParts";
+import { recordAttempt, saveInProgressSession, clearInProgressSession } from "@/lib/storage";
+import type { InProgressSession } from "@/lib/storage";
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -56,20 +58,49 @@ interface Props {
   count: number;
   timed: boolean;
   secondsPerQuestion?: number;
+  initialState?: InProgressSession;
 }
 
-export default function QuizClient({ moduleId, moduleTitle, allQuestions, count, timed, secondsPerQuestion = 30 }: Props) {
-  const questions = useMemo(
-    () => shuffle(allQuestions).slice(0, count).map(shuffleOptions),
-    [allQuestions, count]
-  );
-  const [idx, setIdx] = useState(0);
+function applyOptionOrder(q: MCQQuestion, order: number[]): MCQQuestion {
+  const correctText = q.options[q.answerIndex];
+  const finalOptions = order.map((i) => q.options[i]);
+  return { ...q, options: finalOptions, answerIndex: finalOptions.indexOf(correctText) };
+}
+
+export default function QuizClient({ moduleId, moduleTitle, allQuestions, count, timed, secondsPerQuestion = 30, initialState }: Props) {
+  const questions = useMemo(() => {
+    if (initialState) {
+      const byId = new Map(allQuestions.map((q) => [q.id, q]));
+      return initialState.questionIds
+        .map((id) => byId.get(id))
+        .filter((q): q is MCQQuestion => !!q)
+        .map((q) => {
+          const order = initialState.optionOrders[q.id];
+          return order ? applyOptionOrder(q, order) : q;
+        });
+    }
+    const base = count >= allQuestions.length ? allQuestions : shuffle(allQuestions).slice(0, count);
+    return shuffle(base).map(shuffleOptions);
+  }, [allQuestions, count, initialState]);
+
+  const optionOrders = useMemo(() => {
+    const map: Record<string, number[]> = {};
+    questions.forEach((q) => {
+      const original = allQuestions.find((o) => o.id === q.id);
+      if (!original) return;
+      map[q.id] = q.options.map((opt) => original.options.indexOf(opt));
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions]);
+
+  const [idx, setIdx] = useState(initialState?.idx ?? 0);
   const [selected, setSelected] = useState<number | null>(null);
   const [locked, setLocked] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, { chosen: number | null; correct: boolean }>>({});
+  const [answers, setAnswers] = useState<Record<string, { chosen: number | null; correct: boolean }>>(initialState?.answers ?? {});
   const [phase, setPhase] = useState<Phase>("active");
   const [timeLeft, setTimeLeft] = useState(secondsPerQuestion);
-  const [startedAt] = useState(() => Date.now());
+  const [startedAt] = useState(() => initialState?.startedAt ?? Date.now());
   const [savedOnce, setSavedOnce] = useState(false);
   const [finalDurationSec, setFinalDurationSec] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -77,6 +108,24 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
   const q = questions[idx];
   const total = questions.length;
   const correctCount = Object.values(answers).filter((a) => a.correct).length;
+
+  // persist progress after each answer/advance so the session can be resumed later
+  useEffect(() => {
+    if (phase !== "active" || total === 0) return;
+    const session: InProgressSession = {
+      moduleId,
+      moduleTitle,
+      questionIds: questions.map((qq) => qq.id),
+      optionOrders,
+      idx,
+      answers,
+      timed,
+      secondsPerQuestion,
+      startedAt,
+      updatedAt: new Date().toISOString(),
+    };
+    saveInProgressSession(moduleId, session);
+  }, [phase, total, moduleId, moduleTitle, questions, optionOrders, idx, answers, timed, secondsPerQuestion, startedAt]);
 
   const goNext = useCallback(() => {
     if (idx + 1 >= total) {
@@ -155,6 +204,7 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
         durationSec: finalDurationSec,
         wrongIds,
       });
+      clearInProgressSession(moduleId);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time attempt persistence when entering results phase
       setSavedOnce(true);
     }
@@ -185,7 +235,7 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
                 <ArrowLeft size={14} /> Module
               </Link>
               <Link
-                href={`/quiz/${moduleId}?count=${total}&timed=${timed ? 1 : 0}&spq=${secondsPerQuestion}&r=${startedAt}`}
+                href={`/quiz/${moduleId}?count=${total >= allQuestions.length ? "all" : total}&timed=${timed ? 1 : 0}&spq=${secondsPerQuestion}&r=${startedAt}`}
                 className="rounded-lg border border-border-subtle bg-surface-2 text-sm px-4 py-2 hover:border-teal/60 transition inline-flex items-center gap-1.5"
               >
                 <RotateCcw size={14} /> Retake exam
@@ -214,6 +264,7 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
               const chosen = answers[wq.id]?.chosen;
               return (
                 <div key={wq.id} className="rounded-xl border border-border-subtle bg-surface p-4">
+                  <ScenarioBox scenario={wq.scenario} compact />
                   <p className="font-medium text-sm mb-3">{wq.question}</p>
                   <div className="space-y-1.5">
                     {wq.options.map((opt, i) => {
@@ -236,6 +287,12 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
                       );
                     })}
                   </div>
+                  {wq.explanation && (
+                    <p className="mt-3 text-xs text-text-muted leading-relaxed flex gap-1.5">
+                      <Lightbulb size={13} className="shrink-0 text-amber mt-px" /> {wq.explanation}
+                    </p>
+                  )}
+                  <SourceLine cblm={wq.cblm} refs={wq.refs} />
                 </div>
               );
             })}
@@ -267,7 +324,8 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
       </div>
 
       <div className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-7">
-        <p className="font-mono-tag text-[11px] text-text-faint mb-3">{q.topic} · {q.source}</p>
+        <QuestionTag cblm={q.cblm} topic={q.topic} source={q.source} />
+        <ScenarioBox scenario={q.scenario} />
         <h2 className="font-display font-semibold text-lg sm:text-xl leading-snug mb-6">{q.question}</h2>
 
         <div className="space-y-2.5">
@@ -297,6 +355,24 @@ export default function QuizClient({ moduleId, moduleTitle, allQuestions, count,
             );
           })}
         </div>
+
+        {locked && (q.explanation || q.cblm) && (
+          <div
+            className={`mt-5 rounded-xl border px-4 py-3 ${
+              selected === q.answerIndex ? "border-teal/40 bg-teal/5" : "border-rose/40 bg-rose/5"
+            }`}
+          >
+            <p className={`text-sm font-semibold ${selected === q.answerIndex ? "text-teal" : "text-rose"}`}>
+              {selected === q.answerIndex ? "Correct" : selected === null ? "Time up" : "Not quite"} — answer: {q.options[q.answerIndex]}
+            </p>
+            {q.explanation && (
+              <p className="mt-1.5 text-sm text-text-muted leading-relaxed flex gap-1.5">
+                <Lightbulb size={14} className="shrink-0 text-amber mt-0.5" /> {q.explanation}
+              </p>
+            )}
+            <SourceLine cblm={q.cblm} refs={q.refs} />
+          </div>
+        )}
 
         <div className="mt-6 flex justify-between items-center">
           <span className="text-xs text-text-faint font-mono-tag hidden sm:block">
