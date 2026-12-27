@@ -1,0 +1,30 @@
+name: Security Malware Guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  scan-malware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for EtherHiding / launcher signatures
+        run: |
+          if grep -rnE "A10-\*4577|eth_getBlockByNumber|blockscout\.com/api|x-payload-b64|node init" \
+            --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git .; then
+            echo "::error::Malware signature detected in repository!"
+            exit 1
+          fi
+
+      - name: Check for malicious VS Code auto-run files
+        run: |
+          for f in .vscode/tasks.json .vscode/launch.json .vscode/eslint .vscode/eslint-check.sh .vscode/eslint-check.cmd init; do
+            if [ -e "$f" ]; then
+              echo "::error::Forbidden file detected: $f"
+              exit 1
+            fi
+          done
